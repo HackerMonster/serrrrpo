@@ -4,7 +4,6 @@ from TikTokLive.events import CommentEvent
 import threading
 import time
 import os
-import re
 
 app = Flask(__name__)
 
@@ -32,7 +31,7 @@ async def on_comment(event: CommentEvent):
         last_clear_time = time.time()
     
     # Добавляем ник в список, если его там нет
-    if nickname not in nicks:
+    if nickname and nickname not in nicks:
         nicks.append(nickname)
         print(f"📝 Новый ник из чата: {nickname}")
 
