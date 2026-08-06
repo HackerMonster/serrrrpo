@@ -9,10 +9,10 @@ app = Flask(__name__)
 
 # ===== НАСТРОЙКИ =====
 USERNAME = "milana_ccc"
-NICK_QUEUE = []  # ОЧЕРЕДЬ НИКОВ (НЕ УНИКАЛЬНАЯ!)
+NICK_QUEUE = []
 last_clear_time = time.time()
 is_connected = False
-processed_count = 0  # СЧЁТЧИК ОБРАБОТАННЫХ НИКОВ
+processed_count = 0
 
 # ===== КЛИЕНТ TIKTOK =====
 client = TikTokLiveClient(unique_id=USERNAME)
@@ -21,7 +21,11 @@ client = TikTokLiveClient(unique_id=USERNAME)
 async def on_comment(event: CommentEvent):
     global NICK_QUEUE, last_clear_time, processed_count
     
-    nickname = event.user.nickname
+    # ✅ ИСПРАВЛЕНО: БЕРЁМ ТЕКСТ СООБЩЕНИЯ, А НЕ НИКНЕЙМ АККАУНТА!
+    nickname = event.comment  # <--- ЭТО ТО, ЧТО НАПИСАЛ ЗРИТЕЛЬ!
+    
+    # УБИРАЕМ ЛИШНИЕ ПРОБЕЛЫ
+    nickname = nickname.strip()
     
     # ОЧИЩАЕМ ОЧЕРЕДЬ РАЗ В 60 СЕКУНД (ЕСЛИ НИКТО НЕ ПИШЕТ)
     if time.time() - last_clear_time > 60 and len(NICK_QUEUE) > 0:
@@ -29,11 +33,11 @@ async def on_comment(event: CommentEvent):
         NICK_QUEUE = []
         last_clear_time = time.time()
     
-    # ДОБАВЛЯЕМ НИК В ОЧЕРЕДЬ (ДАЖЕ ЕСЛИ ОН УЖЕ ЕСТЬ!)
+    # ✅ ДОБАВЛЯЕМ ТЕКСТ СООБЩЕНИЯ В ОЧЕРЕДЬ
     if nickname and nickname != "":
         NICK_QUEUE.append(nickname)
         processed_count = processed_count + 1
-        print(f"📝 НОВЫЙ НИК В ОЧЕРЕДЬ: {nickname} (ВСЕГО В ОЧЕРЕДИ: {len(NICK_QUEUE)})")
+        print(f"📝 НОВОЕ СООБЩЕНИЕ В ЧАТЕ: '{nickname}' (В ОЧЕРЕДИ: {len(NICK_QUEUE)})")
 
 def start_tiktok_client():
     global is_connected
@@ -54,10 +58,7 @@ def api_roblox():
     """ВОЗВРАЩАЕТ ВСЮ ОЧЕРЕДЬ НИКОВ И ОЧИЩАЕТ ЕЁ"""
     global NICK_QUEUE, last_clear_time
     
-    # КОПИРУЕМ ОЧЕРЕДЬ
     current_queue = NICK_QUEUE.copy()
-    
-    # ОЧИЩАЕМ ОЧЕРЕДЬ (ЧТОБЫ НЕ БЫЛО МУСОРА)
     NICK_QUEUE = []
     last_clear_time = time.time()
     
@@ -71,7 +72,6 @@ def api_roblox():
 
 @app.route('/api_roblox/status', methods=['GET'])
 def api_status():
-    """СТАТУС СЕРВЕРА"""
     return jsonify({
         "status": "online" if is_connected else "offline",
         "username": USERNAME,
@@ -82,14 +82,9 @@ def api_status():
 
 @app.route('/api_roblox/clear', methods=['POST'])
 def api_clear():
-    """РУЧНАЯ ОЧИСТКА ОЧЕРЕДИ"""
     global NICK_QUEUE
     NICK_QUEUE = []
-    return jsonify({
-        "status": "success",
-        "message": "Очередь очищена",
-        "queue_size": 0
-    })
+    return jsonify({"status": "success", "message": "Очередь очищена"})
 
 @app.route('/')
 def home():
@@ -102,7 +97,6 @@ def home():
     <hr>
     <p>📡 /api_roblox - получить и очистить очередь</p>
     <p>📡 /api_roblox/status - статус</p>
-    <p>📡 /api_roblox/clear (POST) - очистить очередь</p>
     """
 
 if __name__ == '__main__':
@@ -111,7 +105,6 @@ if __name__ == '__main__':
     thread.start()
     
     print("🚀 СЕРВЕР ЗАПУЩЕН!")
-    print("📝 НИКИ БУДУТ ДОБАВЛЯТЬСЯ В ОЧЕРЕДЬ КАЖДЫЙ РАЗ, КОГДА ИХ ПИШУТ!")
-    print("🔄 ПОСЛЕ ЗАПРОСА /api_roblox ОЧЕРЕДЬ ОЧИЩАЕТСЯ!")
+    print("📝 ВНИМАНИЕ: БЕРЁТСЯ ТЕКСТ СООБЩЕНИЯ ИЗ ЧАТА, А НЕ НИК АККАУНТА!")
     port = int(os.environ.get('PORT', 10000))
     app.run(host='0.0.0.0', port=port)
