@@ -1,0 +1,2 @@
+flask==2.3.2
+TikTokLive==1.14.8
