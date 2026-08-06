@@ -9,7 +9,7 @@ import re
 app = Flask(__name__)
 
 # ТВОЙ ЮЗЕРНЕЙМ (то что после @)
-USERNAME = "meistroy_fan"
+USERNAME = "milana_ccc"
 
 # Хранилище для ников
 nicks = []
