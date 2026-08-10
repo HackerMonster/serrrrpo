@@ -5,6 +5,7 @@ from TikTokLive.events import CommentEvent, GiftEvent
 import threading
 import time
 import os
+import requests
 
 app = Flask(__name__)
 
@@ -67,6 +68,19 @@ def start_tiktok_client():
             is_connected = False
             time.sleep(10)
 
+# ===== KEEP-ALIVE (НЕ ДАЁТ ЗАСНУТЬ) =====
+def keep_alive():
+    url = "https://serrrrpo.onrender.com/"
+    while True:
+        try:
+            requests.get(url, timeout=10)
+            print("🏓 KEEP-ALIVE ПИНГ УСПЕШЕН")
+        except Exception as e:
+            print(f"❌ KEEP-ALIVE ОШИБКА: {e}")
+        time.sleep(300)  # 5 МИНУТ
+
+# ===== API ЭНДПОИНТЫ =====
+
 @app.route('/api_roblox', methods=['GET'])
 def api_roblox():
     global STORED_NICKS
@@ -99,15 +113,27 @@ def home():
     <p>Ников в очереди: <b>{len(STORED_NICKS)}</b></p>
     <p>Подарков в очереди: <b>{len(STORED_GIFTS)}</b></p>
     <hr>
-    <p>🌹 ROSE → активируется на ТОГО, кто подарил</p>
-    <p>   → этот человек пишет ник → 10 клонов (1 раз)</p>
+    <p>🌹 ROSE → следующий ник создаст 10 клонов</p>
     <p>🍎 POMEGRANATE → полная очистка</p>
+    <p>🏓 KEEP-ALIVE АКТИВЕН (ПИНГ КАЖДЫЕ 5 МИНУТ)</p>
     """
 
 if __name__ == '__main__':
+    # ЗАПУСКАЕМ ПАРСЕР TIKTOK
     thread = threading.Thread(target=start_tiktok_client)
     thread.daemon = True
     thread.start()
+    
+    # ЗАПУСКАЕМ KEEP-ALIVE
+    keep_alive_thread = threading.Thread(target=keep_alive)
+    keep_alive_thread.daemon = True
+    keep_alive_thread.start()
+    
+    print("=" * 60)
+    print("🚀 СЕРВЕР ЗАПУЩЕН С KEEP-ALIVE!")
+    print(f"📡 СЛУШАЕМ ЧАТ @{USERNAME}")
+    print("🏓 ПИНГ КАЖДЫЕ 5 МИНУТ (НЕ ДАЁТ ЗАСНУТЬ)")
+    print("=" * 60)
     
     port = int(os.environ.get('PORT', 10000))
     app.run(host='0.0.0.0', port=port)
