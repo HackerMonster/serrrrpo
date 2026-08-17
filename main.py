@@ -8,142 +8,179 @@ import requests
 
 app = Flask(__name__)
 
-USERNAME = "milana_ccc"
+# =================================================================
+#  НАСТРОЙКИ — ДВА АККАУНТА
+# =================================================================
 
-STORED_NICKS = []
-STORED_GIFTS = []
-last_clear_time = time.time()
-is_connected = False
+ACCOUNTS = {
+    "milana_ccc": {
+        "nicks": [],
+        "gifts": [],
+        "last_clear": time.time(),
+        "client": None,
+        "connected": False
+    },
+    "1h_game": {
+        "nicks": [],
+        "gifts": [],
+        "last_clear": time.time(),
+        "client": None,
+        "connected": False
+    }
+}
 
-client = TikTokLiveClient(unique_id=USERNAME)
+# =================================================================
+#  СОЗДАЁМ КЛИЕНТОВ
+# =================================================================
 
-@client.on(CommentEvent)
-async def on_comment(event: CommentEvent):
-    global STORED_NICKS, last_clear_time
-    nickname = event.comment
-    nickname = nickname.strip()
+def create_client(username):
+    client = TikTokLiveClient(unique_id=username)
     
-    if time.time() - last_clear_time > 60:
-        STORED_NICKS = []
-        last_clear_time = time.time()
+    @client.on(CommentEvent)
+    async def on_comment(event: CommentEvent):
+        nickname = event.comment
+        nickname = nickname.strip()
+        
+        if nickname and nickname != "":
+            ACCOUNTS[username]["nicks"].append(nickname)
+            print(f"📝 [{username}] НОВЫЙ НИК: {nickname}")
     
-    if nickname and nickname != "":
-        STORED_NICKS.append(nickname)
-        print(f"📝 НОВЫЙ НИК: {nickname}")
+    @client.on(GiftEvent)
+    async def on_gift(event: GiftEvent):
+        nickname = event.user.unique_id
+        gift_name = event.gift.name
+        repeat_count = event.repeat_count
+        
+        gift_type = "gift"
+        if "ROSE" in gift_name.upper():
+            gift_type = "rose"
+        elif "POMEGRANATE" in gift_name.upper():
+            gift_type = "pomegranate"
+        elif "TIKTOK" in gift_name.upper():
+            gift_type = "explosion"
+        
+        ACCOUNTS[username]["gifts"].append({
+            "nickname": nickname,
+            "gift": gift_name,
+            "type": gift_type,
+            "count": repeat_count,
+            "timestamp": time.time()
+        })
+        
+        print(f"🎁 [{username}] {nickname} отправил {gift_name} x{repeat_count}")
+    
+    @client.on(FollowEvent)
+    async def on_follow(event: FollowEvent):
+        nickname = event.user.unique_id
+        ACCOUNTS[username]["gifts"].append({
+            "nickname": nickname,
+            "gift": "Подписка",
+            "type": "subscribe",
+            "count": 1,
+            "timestamp": time.time()
+        })
+        print(f"🔔 [{username}] ПОДПИСКА! {nickname}")
+    
+    return client
 
-@client.on(GiftEvent)
-async def on_gift(event: GiftEvent):
-    global STORED_GIFTS
-    
-    nickname = event.user.unique_id
-    gift_name = event.gift.name
-    repeat_count = event.repeat_count
-    
-    gift_type = "gift"
-    
-    if "ROSE" in gift_name.upper():
-        gift_type = "rose"
-        print(f"🌹 ROSE! {nickname} отправил {gift_name} x{repeat_count}")
-    elif "POMEGRANATE" in gift_name.upper():
-        gift_type = "pomegranate"
-        print(f"🍎 POMEGRANATE! {nickname} отправил {gift_name} x{repeat_count}")
-    elif "TIKTOK" in gift_name.upper():
-        gift_type = "explosion"
-        print(f"💥 ВЗРЫВ! {nickname} отправил {gift_name} x{repeat_count}")
-    else:
-        print(f"🎁 ПОДАРОК! {nickname} отправил {gift_name} x{repeat_count}")
-    
-    STORED_GIFTS.append({
-        "nickname": nickname,
-        "gift": gift_name,
-        "type": gift_type,
-        "count": repeat_count,
-        "timestamp": time.time()
-    })
+# =================================================================
+#  ЗАПУСК КЛИЕНТОВ
+# =================================================================
 
-@client.on(FollowEvent)
-async def on_follow(event: FollowEvent):
-    global STORED_GIFTS
-    nickname = event.user.unique_id
-    
-    STORED_GIFTS.append({
-        "nickname": nickname,
-        "gift": "Подписка",
-        "type": "subscribe",
-        "count": 1,
-        "timestamp": time.time()
-    })
-    
-    print(f"🔔 ПОДПИСКА! {nickname} подписался на канал!")
-
-def start_tiktok_client():
-    global is_connected
+def run_client(username):
+    client = create_client(username)
+    ACCOUNTS[username]["client"] = client
     while True:
         try:
-            print(f"🔄 ПОДКЛЮЧЕНИЕ К @{USERNAME}...")
-            is_connected = True
+            print(f"🔄 [{username}] ПОДКЛЮЧЕНИЕ...")
+            ACCOUNTS[username]["connected"] = True
             client.run()
         except Exception as e:
-            print(f"❌ ОШИБКА: {e}")
-            is_connected = False
+            print(f"❌ [{username}] ОШИБКА: {e}")
+            ACCOUNTS[username]["connected"] = False
             time.sleep(10)
 
-def keep_alive():
-    url = f"https://{os.environ.get('RENDER_SERVICE_NAME', 'serrrrpo')}.onrender.com/"
-    while True:
-        try:
-            requests.get(url, timeout=10)
-            print("🏓 KEEP-ALIVE ПИНГ УСПЕШЕН")
-        except Exception as e:
-            print(f"❌ KEEP-ALIVE ОШИБКА: {e}")
-        time.sleep(300)
+# =================================================================
+#  API ЭНДПОИНТЫ
+# =================================================================
 
-@app.route('/api_roblox', methods=['GET'])
-def api_roblox():
-    global STORED_NICKS
-    current_queue = STORED_NICKS.copy()
-    STORED_NICKS = []
-    return jsonify({"nicks": current_queue, "count": len(current_queue)})
+@app.route('/api_roblox/<username>', methods=['GET'])
+def api_roblox(username):
+    if username not in ACCOUNTS:
+        return jsonify({"error": "Аккаунт не найден"}), 404
+    
+    data = ACCOUNTS[username]
+    current_queue = data["nicks"].copy()
+    data["nicks"] = []
+    return jsonify({
+        "nicks": current_queue,
+        "count": len(current_queue),
+        "username": username
+    })
 
-@app.route('/api_gifts', methods=['GET'])
-def api_gifts():
-    global STORED_GIFTS
-    current_gifts = STORED_GIFTS.copy()
-    STORED_GIFTS = []
-    return jsonify({"gifts": current_gifts, "count": len(current_gifts)})
+@app.route('/api_gifts/<username>', methods=['GET'])
+def api_gifts(username):
+    if username not in ACCOUNTS:
+        return jsonify({"error": "Аккаунт не найден"}), 404
+    
+    data = ACCOUNTS[username]
+    current_gifts = data["gifts"].copy()
+    data["gifts"] = []
+    return jsonify({
+        "gifts": current_gifts,
+        "count": len(current_gifts),
+        "username": username
+    })
 
 @app.route('/status', methods=['GET'])
 def status():
     return jsonify({
-        "status": "online" if is_connected else "offline",
-        "username": USERNAME,
-        "nicks_queue": len(STORED_NICKS),
-        "gifts_queue": len(STORED_GIFTS)
+        "accounts": {
+            name: {
+                "status": "online" if data["connected"] else "offline",
+                "nicks_queue": len(data["nicks"]),
+                "gifts_queue": len(data["gifts"])
+            }
+            for name, data in ACCOUNTS.items()
+        }
     })
 
 @app.route('/')
 def home():
-    return f"""
+    return """
     <h1>🎮 TikTok to Roblox Bridge</h1>
-    <p>Статус: <b>{"✅ ONLINE" if is_connected else "❌ OFFLINE"}</b></p>
-    <p>Юзернейм: @{USERNAME}</p>
-    <p>Ников в очереди: <b>{len(STORED_NICKS)}</b></p>
-    <p>Подарков в очереди: <b>{len(STORED_GIFTS)}</b></p>
-    <hr>
-    <h3>🎁 МЕХАНИКИ ПОДАРКОВ:</h3>
+    <p>Аккаунты:</p>
     <ul>
-        <li>🌹 <b>ROSE</b> → 10 клонов персонажа</li>
-        <li>🍎 <b>POMEGRANATE</b> → полная очистка</li>
-        <li>💥 <b>TikTok</b> → ВЗРЫВ! (удаление всех + звук + камера на точку 1)</li>
-        <li>🎁 <b>Любой другой подарок</b> → THANKS ❤️</li>
-        <li>🔔 <b>Подписка</b> → спец. уведомление</li>
+        <li>📡 /api_roblox/milana_ccc → milana_ccc</li>
+        <li>📡 /api_roblox/1h_game → 1h_game</li>
     </ul>
+    <p>📡 /status — статус всех аккаунтов</p>
     """
 
+# =================================================================
+#  KEEP-ALIVE
+# =================================================================
+
+def keep_alive():
+    url = "https://serrrrpo.onrender.com/"
+    while True:
+        try:
+            requests.get(url, timeout=10)
+            print("🏓 KEEP-ALIVE")
+        except:
+            pass
+        time.sleep(300)
+
+# =================================================================
+#  ЗАПУСК
+# =================================================================
+
 if __name__ == '__main__':
-    thread = threading.Thread(target=start_tiktok_client)
-    thread.daemon = True
-    thread.start()
+    for username in ACCOUNTS.keys():
+        thread = threading.Thread(target=run_client, args=(username,))
+        thread.daemon = True
+        thread.start()
+        time.sleep(1)
     
     keep_alive_thread = threading.Thread(target=keep_alive)
     keep_alive_thread.daemon = True
@@ -151,10 +188,8 @@ if __name__ == '__main__':
     
     print("=" * 60)
     print("🚀 СЕРВЕР ЗАПУЩЕН!")
-    print(f"📡 СЛУШАЕМ ЧАТ @{USERNAME}")
-    print("🌹 ROSE → 10 клонов")
-    print("🍎 POMEGRANATE → очистка")
-    print("💥 TikTok → ВЗРЫВ!")
+    print(f"📡 milana_ccc → /api_roblox/milana_ccc")
+    print(f"📡 1h_game → /api_roblox/1h_game")
     print("=" * 60)
     
     port = int(os.environ.get('PORT', 10000))
